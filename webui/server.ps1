@@ -486,6 +486,21 @@ $tsIps = @(Get-NetIPAddress -AddressFamily IPv4 -ErrorAction SilentlyContinue |
 	Select-Object -ExpandProperty IPAddress -Unique)
 foreach ( $ip in $tsIps ) { $bindIps += [Net.IPAddress]::Parse($ip) }
 
+# MagicDNS 的设备名可能与 Windows 计算机名不同。只信任 Tailscale 报告的本机名称。
+$tsNames = @()
+try
+{
+	$tsCommand = Get-Command tailscale.exe -ErrorAction Stop
+	$tsStatus = (& $tsCommand status --json 2>$null | Out-String | ConvertFrom-Json -ErrorAction Stop)
+	$localTsIps = @($tsStatus.Self.TailscaleIPs | Where-Object { $tsIps -contains $_ })
+	$dnsName = ([string]$tsStatus.Self.DNSName).TrimEnd('.')
+	if ( $tsStatus.BackendState -eq 'Running' -and $localTsIps.Count -gt 0 -and $dnsName -match '^[a-z0-9-]+(\.[a-z0-9-]+)+$' )
+	{
+		$tsNames = @($dnsName, ($dnsName -split '\.')[0])
+	}
+}
+catch { $tsNames = @() }
+
 $listeners = @()
 foreach ( $ip in $bindIps )
 {
@@ -569,7 +584,7 @@ while ( $true )
 		# 节点控制只接受本机或本机 Tailscale 地址的同源请求，避免跨站和 DNS 重绑定。
 		if ( $script:ReqIsClash )
 		{
-			$allowedHosts = @('127.0.0.1', 'localhost', '::1') + $tsIps
+			$allowedHosts = @('127.0.0.1', 'localhost', '::1') + $tsIps + $tsNames
 			$validHost = $false
 			try
 			{

@@ -51,7 +51,12 @@ try {
     Copy-Item (Join-Path $PSScriptRoot '..\scripts\mem-clean.ps1') (Join-Path $scriptsDir 'mem-clean.ps1')
 
     $escapedConfig = $configPath.Replace("'", "''")
-    $wrapper = "`$env:MEMREDUCT_CLASH_CONFIG = '$escapedConfig'`n& (Join-Path `$PSScriptRoot 'webui\server.ps1')`n"
+    $wrapper = @"
+`$env:MEMREDUCT_CLASH_CONFIG = '$escapedConfig'
+function Get-NetIPAddress { param(`$AddressFamily, `$ErrorAction) [pscustomobject]@{ IPAddress = '100.64.0.42' } }
+function tailscale.exe { '{"BackendState":"Running","Self":{"DNSName":"test-device.tail-test.ts.net.","TailscaleIPs":["100.64.0.42"]}}' }
+& (Join-Path `$PSScriptRoot 'webui\server.ps1')
+"@
     $wrapperPath = Join-Path $testRoot 'run.ps1'
     [IO.File]::WriteAllText($wrapperPath, $wrapper, [Text.UTF8Encoding]::new($true))
     $serverProcess = Start-Process -FilePath 'powershell.exe' -WindowStyle Hidden -PassThru -ArgumentList @('-NoProfile', '-ExecutionPolicy', 'Bypass', '-File', ('"{0}"' -f $wrapperPath))
@@ -76,6 +81,13 @@ try {
     $auto = [Uri]::EscapeDataString('自动选择')
     $missing = [Uri]::EscapeDataString('不存在')
     $endpoint = "$base/api/clash/select?group=$group&node=$auto"
+    foreach ($deviceName in @('test-device', 'test-device.tail-test.ts.net')) {
+        $deviceHost = "${deviceName}:$port"
+        $status = & curl.exe --noproxy '*' --silent --output NUL --write-out '%{http_code}' -H "Host: $deviceHost" -H "Origin: http://$deviceHost" "$base/api/clash"
+        Assert-True ($status -eq '200') "Tailscale device name rejected: $deviceName (HTTP $status)"
+        $status = & curl.exe --noproxy '*' --silent --output NUL --write-out '%{http_code}' -X POST -H "Host: $deviceHost" -H "Origin: https://untrusted.example" $endpoint
+        Assert-True ($status -eq '403') "Cross-origin request accepted for $deviceName"
+    }
     Assert-Status 403 { Invoke-WebRequest -Uri $endpoint -Method Post -Headers @{ Origin = 'https://untrusted.example' } -UseBasicParsing -TimeoutSec 5 }
     Assert-Status 403 { Invoke-WebRequest -Uri $endpoint -Method Post -UseBasicParsing -TimeoutSec 5 }
     Assert-Status 403 { Invoke-WebRequest -Uri "$base/api/clash" -Headers @{ Origin = 'https://untrusted.example' } -UseBasicParsing -TimeoutSec 5 }
@@ -108,6 +120,11 @@ try {
     Assert-True ($unchanged.groups[0].now -eq '日本/JP') 'Rejected request changed the selected node'
 
     $japan = [Uri]::EscapeDataString('日本/JP')
+    foreach ($deviceName in @('test-device', 'test-device.tail-test.ts.net')) {
+        $deviceHost = "${deviceName}:$port"
+        $status = & curl.exe --noproxy '*' --silent --output NUL --write-out '%{http_code}' -X POST -H "Host: $deviceHost" -H "Origin: http://$deviceHost" "$base/api/clash/select?group=$group&node=$japan"
+        Assert-True ($status -eq '200') "Same-origin selection rejected for $deviceName"
+    }
     $validVariant = Invoke-RestMethod -Uri "$base/API/ClAsH/select?group=$group&node=$japan" -Method Post -Headers @{ Origin = $base } -TimeoutSec 5
     Assert-True $validVariant.ok 'Same-origin selection with a mixed-case path failed'
 
