@@ -14,6 +14,8 @@
 	- Tailnet 入站需一次性放行防火墙(管理员): 运行 add_firewall_rule.ps1
 #>
 
+param([switch]$AutomaticStartup)
+
 $ErrorActionPreference = 'SilentlyContinue'
 $ProgressPreference    = 'SilentlyContinue'
 
@@ -27,7 +29,7 @@ $CleanScript    = Join-Path $PSScriptRoot '..\scripts\mem-clean.ps1'
 $CleanTaskName  = 'MemReduct-Clean'                                              # 计划任务桥 (install_clean_task.ps1 注册)
 $CleanResult    = Join-Path $env:ProgramData 'memreduct\clean-result.json'       # 任务桥结果文件
 $CleanTimeoutS  = 150                                                            # 清理最长等待 (秒)
-$CleanElevated  = [bool](New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
+$CleanElevated  = (-not $AutomaticStartup) -and [bool](New-Object Security.Principal.WindowsPrincipal([Security.Principal.WindowsIdentity]::GetCurrent())).IsInRole([Security.Principal.WindowsBuiltInRole]::Administrator)
 
 # 跨源接入 (其它项目的 web 页面直接调用本服务):
 #   $CorsOrigins — 允许跨源的页面来源; '*' = 任意 (个人机器便捷默认); 收紧示例: @('http://localhost:3000','https://myapp.example.com')
@@ -530,9 +532,14 @@ foreach ( $ip in $tsIps ) { Write-Host "  Tailnet:  http://${ip}:$Port/  (仅你
 Write-Host '  停止:  Ctrl+C' -ForegroundColor DarkGray
 Write-Host ''
 
+# The launcher must not interrupt legitimate long API operations (e.g. cleanup).
+$requestBusyMutex = [Threading.Mutex]::new($false, "Local\MemReduct-WebBusy-$PID")
+$activityMap = [IO.MemoryMappedFiles.MemoryMappedFile]::CreateOrOpen("Local\MemReduct-WebActivity-$PID", 8)
+$activityView = $activityMap.CreateViewAccessor()
 while ( $true )
 {
 	$client = $null
+	$requestBusy = $false
 	$idx = [System.Threading.Tasks.Task]::WaitAny($tasks.ToArray())
 	try { $client = $tasks[$idx].Result }
 	catch { Write-Host '监听器故障, 服务退出' -ForegroundColor Red; exit 1 }
@@ -610,6 +617,14 @@ while ( $true )
 			continue
 		}
 
+		if ( $path -like '/api/*' )
+		{
+			$budget = if ($path -eq '/api/clean') { $CleanTimeoutS + 30 } else { 30 }
+			$activityView.Write(0, [int64]([DateTimeOffset]::UtcNow.ToUnixTimeMilliseconds() + $budget * 1000))
+			try { $requestBusy = $requestBusyMutex.WaitOne(1000) }
+			catch [Threading.AbandonedMutexException] { $requestBusy = $true }
+			if ( -not $requestBusy ) { throw 'Web service is restarting' }
+		}
 		switch ( $path )
 		{
 			'/'
@@ -704,6 +719,7 @@ while ( $true )
 	catch {}
 	finally
 	{
+		if ( $requestBusy ) { $activityView.Write(0, [int64]0); $requestBusyMutex.ReleaseMutex() }
 		if ( $client ) { $client.Close() }
 	}
 }

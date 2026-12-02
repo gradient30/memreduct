@@ -34,7 +34,7 @@ if not module:
     raise ctypes.WinError(ctypes.get_last_error())
 menu = dialog = None
 try:
-    assert 'http://127.0.0.1:8765/'.encode('utf-16le') in Path(sys.argv[1]).read_bytes(), 'Expected Web home URL is missing'
+    assert '\\webui\\open_web_home.ps1'.encode('utf-16le') in Path(sys.argv[1]).read_bytes(), 'Verified Web launcher is missing'
     menu = user.LoadMenuW(module, resource(101))
     if not menu:
         raise ctypes.WinError(ctypes.get_last_error())

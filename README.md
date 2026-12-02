@@ -41,10 +41,14 @@ powershell -NoProfile -ExecutionPolicy Bypass -File scripts\mem-clean.ps1 -All -
 
 ### Web 监控台（webui/）
 
+桌面程序的“Web 主页”入口会先检查本机页面；服务未运行时自动启动，响应异常时尝试恢复，检查成功后再打开浏览器。正常清理或查询期间会等待操作完成。安装包和便携包均携带 Web 运行文件，不需要保留源码目录。若端口被其他程序占用或组件缺失，会提示失败。
+
+桌面入口自动启动的服务不会因为桌面程序已提权就自动启用管理员直连清理；远程清理仍需显式配置计划任务桥。本机页面保留按需授权流程。
+
 `webui/server.ps1` 提供本机/Tailnet 网页监控（CPU · 内存 · 温度 · 磁盘）与一键清理。普通权限运行时，本机页面在没有计划任务桥的情况下会请求 Windows 管理员授权；已有计划任务桥时可直接清理。启动：
 
 ```powershell
-powershell -NoProfile -ExecutionPolicy Bypass -File webui\server.ps1
+powershell -NoProfile -ExecutionPolicy Bypass -File (Resolve-Path -LiteralPath 'webui\server.ps1').Path
 ```
 
 从外网访问时，在远程设备登录同一个 Tailscale 网络；在运行服务的电脑上执行 `tailscale ip -4` 查询地址，然后在远程设备打开 `http://<Tailscale IPv4>:8765/`。电脑和 Web 服务需要保持运行；如防火墙尚未放行，可用管理员权限运行 `webui/add_firewall_rule.ps1`。

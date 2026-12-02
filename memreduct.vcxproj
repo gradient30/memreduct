@@ -274,4 +274,12 @@
   <Import Project="$(VCTargetsPath)\Microsoft.Cpp.targets" />
   <ImportGroup Label="ExtensionTargets">
   </ImportGroup>
+  <ItemGroup>
+    <WebRuntime Include="$(ProjectDir)webui\server.ps1;$(ProjectDir)webui\lifecycle.ps1;$(ProjectDir)webui\open_web_home.ps1;$(ProjectDir)webui\stop_web.ps1;$(ProjectDir)webui\restart_webui.ps1;$(ProjectDir)webui\clash.ps1;$(ProjectDir)webui\index.html;$(ProjectDir)webui\clash.html" />
+  </ItemGroup>
+  <Target Name="CopyWebRuntime" AfterTargets="Build">
+    <MakeDir Directories="$(OutDir)webui;$(OutDir)scripts" />
+    <Copy SourceFiles="@(WebRuntime)" DestinationFolder="$(OutDir)webui" />
+    <Copy SourceFiles="$(ProjectDir)scripts\mem-clean.ps1" DestinationFolder="$(OutDir)scripts" />
+  </Target>
 </Project>

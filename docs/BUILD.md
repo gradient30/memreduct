@@ -43,7 +43,7 @@ build.bat
 
 - `build_locale.bat` — 合并 i18n，生成 `bin/memreduct.lng`
 - `build_vc.bat` — MSBuild Release x64（及 ARM64，若工具链可用）
-- `build.bat` — 调用 builder，输出到 `build/`
+- `build.bat` — 调用 `scripts/build_setup.ps1`，校验载荷版本后生成带 Web 运行文件的安装包和便携包，输出到 `build/`
 
 ### NSIS 路径
 
@@ -55,6 +55,10 @@ scripts/setup_build_paths.bat
 ```
 
 未安装 NSIS 时仍会生成 `build/memreduct-<version>-bin.7z` 便携包，但可能没有 `setup.exe`。
+
+可用 `powershell -NoProfile -ExecutionPolicy Bypass -File scripts/build_setup.ps1 -X64Exe <独立构建的exe> -OutputDirectory <新输出目录>` 打包独立构建。已有同名产物时脚本会拒绝覆盖；使用新的输出目录保留旧版本。未提供原生 ARM64 程序时会明确使用 x64 兼容二进制。
+
+`packaging/setup.nsi` 基于 henrypp/builder 的安装脚本，增加 Web runtime 的安装和卸载管理。普通 MSBuild 构建也会把运行文件复制到 EXE 旁边。
 
 ## 输出位置
 

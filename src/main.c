@@ -16,6 +16,45 @@
 
 STATIC_DATA config = {0};
 
+static VOID _app_open_web_home (HWND hwnd)
+{
+	WCHAR directory[MAX_PATH];
+	WCHAR launcher[MAX_PATH];
+	WCHAR powershell[MAX_PATH];
+	WCHAR command[MAX_PATH * 3];
+	STARTUPINFOW startup = {sizeof (STARTUPINFOW)};
+	PROCESS_INFORMATION process = {0};
+	PWSTR slash;
+	DWORD length;
+
+	length = GetModuleFileNameW (NULL, directory, RTL_NUMBER_OF (directory));
+	if (!length || length >= RTL_NUMBER_OF (directory))
+		goto failed;
+	slash = wcsrchr (directory, L'\\');
+	if (!slash)
+		goto failed;
+	*slash = UNICODE_NULL;
+	if (FAILED (StringCchPrintfW (launcher, RTL_NUMBER_OF (launcher), L"%s\\webui\\open_web_home.ps1", directory)))
+		goto failed;
+	if (GetFileAttributesW (launcher) == INVALID_FILE_ATTRIBUTES)
+		goto failed;
+	length = GetSystemDirectoryW (powershell, RTL_NUMBER_OF (powershell));
+	if (!length || length >= RTL_NUMBER_OF (powershell))
+		goto failed;
+	if (FAILED (StringCchCatW (powershell, RTL_NUMBER_OF (powershell), L"\\WindowsPowerShell\\v1.0\\powershell.exe")))
+		goto failed;
+	if (FAILED (StringCchPrintfW (command, RTL_NUMBER_OF (command), L"\"%s\" -NoProfile -ExecutionPolicy Bypass -File \"%s\"", powershell, launcher)))
+		goto failed;
+	if (!CreateProcessW (powershell, command, NULL, NULL, FALSE, CREATE_NO_WINDOW, NULL, directory, &startup, &process))
+		goto failed;
+	CloseHandle (process.hThread);
+	CloseHandle (process.hProcess);
+	return;
+
+failed:
+	_r_show_message (hwnd, MB_OK | MB_ICONSTOP, NULL, L"Web 服务组件缺失或无法启动，请重新安装应用后重试。");
+}
+
 ULONG limits_arr[13] = {0};
 ULONG intervals_arr[13] = {0};
 
@@ -2879,7 +2918,7 @@ INT_PTR CALLBACK DlgProc (
 				case IDC_WEB_HOME:
 				case IDM_TRAY_WEB_HOME:
 				{
-					_r_shell_opendefault (L"http://127.0.0.1:8765/");
+					_app_open_web_home (hwnd);
 					break;
 				}
 

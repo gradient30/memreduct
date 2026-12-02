@@ -1,3 +1,8 @@
+v3.5.6 (2 December 2026)
+- check Web home availability before opening the browser
+- automatically start or recover the bundled Web service
+- include Web runtime in installer and portable packages
+
 v3.5.5 (16 November 2026)
 - add a Web home shortcut to the main window and tray menu
 - remove the website and about entries from the tray menu

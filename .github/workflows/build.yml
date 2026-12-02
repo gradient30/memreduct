@@ -36,6 +36,15 @@ jobs:
         working-directory: memreduct
         run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_web_http.ps1
 
+      - name: Verify Web lifecycle
+        working-directory: memreduct
+        timeout-minutes: 5
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_web_lifecycle.ps1
+
+      - name: Verify Web process ownership
+        working-directory: memreduct
+        run: powershell.exe -NoProfile -ExecutionPolicy Bypass -File tests\test_web_ownership.ps1
+
       - name: Verify Clash bridge
         working-directory: memreduct
         timeout-minutes: 3
@@ -52,6 +61,10 @@ jobs:
       - name: Build Release x64
         working-directory: memreduct
         run: msbuild memreduct.sln /p:Configuration=Release /p:Platform=x64 /m /v:minimal
+
+      - name: Verify desktop Web entry
+        working-directory: memreduct
+        run: python tests\test_desktop_web_entry.py bin\64\memreduct.exe
 
       - name: Verify smoke-test behavior
         working-directory: memreduct
